@@ -1,0 +1,60 @@
+// End-to-end check against a running hub: starts two headsets as real stdio MCP servers ("smoke-alice" and
+// "smoke-bob"), sends a message from one to the other and waits for the channel notification.
+// Usage: bun scripts/smoke.ts   (hub on HUDDLE_URL or ws://127.0.0.1:7350/huddle)
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { z } from "zod";
+
+const entry = new URL("../src/index.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const ChannelNotification = z.object({
+  method: z.literal("notifications/claude/channel"),
+  params: z.object({ content: z.string(), meta: z.record(z.string(), z.string()) }),
+});
+type Channel = z.infer<typeof ChannelNotification>["params"];
+
+async function headset(name: string, onChannel: (params: Channel) => void = () => {}): Promise<Client> {
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
+  const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env: { ...env, HUDDLE_NAME: name } });
+  const client = new Client({ name: `smoke-${name}`, version: "0" });
+  client.setNotificationHandler(ChannelNotification, (n) => onChannel(n.params));
+  await client.connect(transport);
+  return client;
+}
+
+const text = (result: Awaited<ReturnType<Client["callTool"]>>) =>
+  (result.content as { text: string }[]).map((c) => c.text).join("");
+
+async function until<T>(get: () => T | undefined | Promise<T | undefined>, what: string): Promise<T> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const value = await get();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await Bun.sleep(50);
+  }
+}
+
+let received: Channel | undefined;
+const bob = await headset("smoke-bob", (params) => {
+  received = params;
+});
+const alice = await headset("smoke-alice");
+
+const who = await until(async () => {
+  const result = text(await alice.callTool({ name: "huddle_who", arguments: {} }));
+  return result.includes("smoke-bob") ? result : undefined;
+}, "both headsets to join");
+console.log(who);
+
+console.log(text(await alice.callTool({ name: "huddle_send", arguments: { to: "smoke-bob", text: "ping from alice" } })));
+const event = await until(() => received, "the channel notification at bob");
+console.log("bob got channel event:", JSON.stringify(event));
+
+const reply = text(
+  await bob.callTool({ name: "huddle_send", arguments: { to: "smoke-alice", text: "pong", reply_to: event.meta.msg_id } }),
+);
+console.log(reply);
+console.log(text(await alice.callTool({ name: "huddle_inbox", arguments: {} })));
+
+await Promise.all([alice.close(), bob.close()]);
+console.log("smoke test passed");

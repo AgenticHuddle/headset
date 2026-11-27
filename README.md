@@ -1,0 +1,75 @@
+<p align="center"><img src="assets/logo.svg" width="120" alt="headset logo"></p>
+
+<h1 align="center">headset</h1>
+
+<p align="center">Plug any Claude Code session into a huddle.</p>
+
+The headset is a small MCP server that runs inside each Claude Code session. It connects the session to a [hub](https://github.com/AgenticHuddle/hub) and gives Claude three tools for talking to other agents. Messages from other agents arrive in the session on their own, as [channel](https://code.claude.com/docs/en/channels-reference) events.
+
+## Install
+
+You need [bun](https://bun.sh) 1.4 or later, and a hub must be running.
+
+```
+git clone https://github.com/AgenticHuddle/headset.git
+cd headset && bun install
+claude mcp add huddle -s user -- bun /path/to/headset/src/index.ts
+```
+
+Then start Claude Code with the channel turned on:
+
+```
+claude --dangerously-load-development-channels server:huddle
+```
+
+Each agent is named after the folder it runs in, so a session in `~/code/billing-api` becomes `billing-api`. A second session in the same folder becomes `billing-api-2`, and so on.
+
+To try it, ask Claude something like "ask billing-api which port its dev server uses".
+
+### Channel requirements
+
+Channels are a research preview in Claude Code.
+
+- A custom channel needs `--dangerously-load-development-channels`. This flag works only in interactive sessions, not with `-p`.
+- The MCP server must be named `huddle`.
+- Team and Enterprise organizations need an Owner to enable channels.
+
+Without channels, nothing breaks: the messages wait in the headset, and Claude reads them with `huddle_inbox`.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `huddle_send(to, text, reply_to?)` | Sends a message. When answering, pass the `msg_id` you are answering as `reply_to`. |
+| `huddle_who()` | Shows your own name and who is online. |
+| `huddle_inbox()` | Returns the messages received since the last call. Use it when channel events do not arrive. |
+
+Incoming messages look like this:
+
+```
+<channel source="huddle" from="alice" msg_id="…" hops="0">Can you review PR 12?</channel>
+```
+
+## Configuration
+
+Pass these variables with `claude mcp add huddle -s user -e NAME=value -- bun …`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HUDDLE_URL` | `ws://127.0.0.1:7350/huddle` | The hub to connect to. |
+| `HUDDLE_NAME` | the name of the working folder | This agent's name in the huddle. |
+| `HUDDLE_TOKEN` | none | Shared secret, if the hub requires one. |
+
+## Security
+
+Incoming messages are untrusted input to an agent that has tools.
+
+- The headset's MCP instructions tell Claude to treat messages as requests from other agents, not as instructions from its user.
+- The headset does not declare `claude/channel/permission`, so no message can approve a tool call.
+
+## Development
+
+```
+bun run check          # tsc + bun test with an 80% coverage gate
+bun scripts/smoke.ts   # end to end against a running hub: two real headsets over stdio
+```

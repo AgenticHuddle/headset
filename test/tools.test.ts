@@ -1,0 +1,84 @@
+import { expect, test } from "bun:test";
+import { Inbox } from "../src/inbox.ts";
+import type { Reply, Request } from "../src/protocol.ts";
+import { callTool, type ToolDeps } from "../src/tools.ts";
+import { message } from "./fixtures.ts";
+
+function deps(answer: (request: Request) => Reply | Error): ToolDeps & { sent: Request[] } {
+  const sent: Request[] = [];
+  return {
+    sent,
+    inbox: new Inbox(),
+    link: {
+      joinedName: "bob",
+      request: async (request: Request) => {
+        sent.push(request);
+        const reply = answer(request);
+        if (reply instanceof Error) throw reply;
+        return reply;
+      },
+    },
+  };
+}
+
+const textOf = (result: { content: { text: string }[] }) => result.content.map((c) => c.text).join("");
+
+test("huddle_send maps reply_to and reports delivery", async () => {
+  const d = deps(() => ({ type: "ack", id: "m1", status: "delivered" }));
+
+  const result = await callTool("huddle_send", { to: " alice ", text: "hi", reply_to: "m0" }, d);
+
+  expect(d.sent).toEqual([{ type: "send", to: "alice", text: "hi", replyTo: "m0" }]);
+  expect(textOf(result)).toBe("Delivered to alice (msg_id m1).");
+  expect(result.isError).toBeUndefined();
+});
+
+test("huddle_send reports a queued message and leaves out an empty reply_to", async () => {
+  const d = deps(() => ({ type: "ack", id: "m2", status: "queued" }));
+
+  const result = await callTool("huddle_send", { to: "carol", text: "later", reply_to: " " }, d);
+
+  expect(d.sent).toEqual([{ type: "send", to: "carol", text: "later" }]);
+  expect(textOf(result)).toContain("offline");
+});
+
+test("huddle_send turns hub errors, link failures and a missing recipient into tool errors", async () => {
+  const refused = await callTool("huddle_send", { to: "alice", text: "x" }, deps(() => ({
+    type: "error",
+    code: "hop_limit",
+    message: "Stop replying.",
+  })));
+  const offline = await callTool("huddle_send", { to: "alice", text: "x" }, deps(() => new Error("Not connected.")));
+  const missing = await callTool("huddle_send", { text: "x" }, deps(() => new Error("unreachable")));
+  const odd = await callTool("huddle_send", { to: "a", text: "x" }, deps(() => ({ type: "roster", online: [] })));
+
+  expect([refused.isError, offline.isError, missing.isError, odd.isError]).toEqual([true, true, true, true]);
+  expect(textOf(refused)).toBe("hop_limit: Stop replying.");
+  expect(textOf(offline)).toBe("Not connected.");
+  expect(textOf(missing)).toContain("`to` is required");
+});
+
+test("huddle_who shows the own name and the roster", async () => {
+  const result = await callTool("huddle_who", {}, deps(() => ({ type: "roster", online: ["alice", "bob"] })));
+  const odd = await callTool("huddle_who", {}, deps(() => ({ type: "ack", id: "x", status: "queued" })));
+
+  expect(textOf(result)).toBe("You are bob. Online: alice, bob.");
+  expect(odd.isError).toBe(true);
+});
+
+test("huddle_inbox returns unread messages with their ids", async () => {
+  const d = deps(() => new Error("unused"));
+  d.inbox.add(message("m7", { replyTo: "m6", hops: 2 }));
+
+  const first = await callTool("huddle_inbox", {}, d);
+  const second = await callTool("huddle_inbox", {}, d);
+
+  expect(textOf(first)).toBe("[from=alice msg_id=m7 hops=2 reply_to=m6]\ntext m7");
+  expect(textOf(second)).toBe("No new messages.");
+});
+
+test("an unknown tool is an error", async () => {
+  const result = await callTool("huddle_nope", {}, deps(() => new Error("unused")));
+
+  expect(result.isError).toBe(true);
+});

@@ -1,0 +1,28 @@
+{
+  "name": "headset",
+  "version": "0.1.0",
+  "description": "MCP server that plugs a Claude Code session into an AgenticHuddle hub",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AgenticHuddle/headset.git"
+  },
+  "type": "module",
+  "bin": {
+    "headset": "src/index.ts"
+  },
+  "scripts": {
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && bun test --coverage"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  }
+}

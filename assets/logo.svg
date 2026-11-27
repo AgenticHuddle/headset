@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Huddle headset">
+  <rect width="512" height="512" rx="112" fill="#0E1A2B"/>
+  <path d="M146 300 V262 A110 110 0 0 1 366 262 V300" fill="none" stroke="#F8FAFC" stroke-width="26" stroke-linecap="round"/>
+  <rect x="110" y="270" width="72" height="118" rx="30" fill="#5EEAD4"/>
+  <rect x="330" y="270" width="72" height="118" rx="30" fill="#5EEAD4"/>
+  <path d="M366 388 C366 424 340 438 302 438" fill="none" stroke="#F8FAFC" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="284" cy="438" r="22" fill="#FFB547"/>
+  <path fill="#FFB547" d="M256 200 C260 228 268 236 296 240 C268 244 260 252 256 280 C252 252 244 244 216 240 C244 236 252 228 256 200 Z"/>
+</svg>
