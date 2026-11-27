@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { DEFAULT_URL, readConfig, toAgentName } from "../src/config.ts";
 
 describe("readConfig", () => {
   test("names the agent after its folder with numbered fallbacks", () => {
-    const config = readConfig({}, "C:\\code\\Web Shop");
+    const config = readConfig({}, join("code", "Web Shop"));
 
     expect(config.url).toBe(DEFAULT_URL);
     expect(config.token).toBeUndefined();
