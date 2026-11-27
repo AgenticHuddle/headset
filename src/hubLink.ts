@@ -4,7 +4,8 @@ export type HubLinkOptions = {
   url: string;
   candidates: string[];
   token?: string;
-  onMessage: (message: HuddleMessage) => void;
+  /** Gets each message once. The hub is told the message arrived only after this has finished. */
+  onMessage: (message: HuddleMessage) => void | Promise<void>;
   log: (line: string) => void;
   requestTimeoutMs?: number;
   initialRetryMs?: number;
@@ -13,10 +14,15 @@ export type HubLinkOptions = {
 type Pending = { resolve: (reply: Reply) => void; reject: (error: Error) => void };
 
 const MAX_RETRY_MS = 10_000;
+/** How many message ids the link remembers to drop messages that the hub sends again. */
+const SEEN_LIMIT = 1_000;
 /** Hello rejections that a retry cannot fix. */
 const FATAL_CODES = new Set(["unauthorized", "bad_name"]);
 
-/** The WebSocket to the hub: joins, reconnects with backoff and matches replies to requests by `ref`. */
+/**
+ * The WebSocket to the hub: joins, reconnects with backoff, matches replies to requests by `ref` and confirms
+ * each message once it has been passed on, so the hub sends unconfirmed messages again after a reconnect.
+ */
 export class HubLink {
   private socket?: WebSocket;
   private candidateIndex = 0;
@@ -24,6 +30,8 @@ export class HubLink {
   private retryMs: number;
   private stopped = false;
   private readonly pending = new Map<string, Pending>();
+  /** Recent message ids: false while onMessage runs, true once it has finished. */
+  private readonly seen = new Map<string, boolean>();
 
   /** The name the hub accepted; undefined while not joined. */
   joinedName?: string;
@@ -39,7 +47,7 @@ export class HubLink {
     const socket = new WebSocket(this.options.url);
     this.socket = socket;
     socket.onopen = () => {
-      const hello: ClientFrame = { type: "hello", name: this.currentName(), token: this.options.token };
+      const hello: ClientFrame = { type: "hello", name: this.currentName(), token: this.options.token, acks: true };
       socket.send(JSON.stringify(hello));
     };
     socket.onmessage = (event) => this.handle(JSON.parse(String(event.data)) as ServerFrame);
@@ -90,7 +98,7 @@ export class HubLink {
         this.options.log(`joined the huddle as ${frame.name}; online: ${frame.online.join(", ")}`);
         return;
       case "message":
-        this.options.onMessage(frame);
+        this.receive(frame);
         return;
       default:
         if (frame.ref !== undefined && this.pending.has(frame.ref)) {
@@ -101,6 +109,40 @@ export class HubLink {
           this.handleHelloRejected(frame.code, frame.message);
         }
     }
+  }
+
+  /** Passes [message] on once and confirms it afterwards. A repeat is only confirmed again. */
+  private receive(message: HuddleMessage): void {
+    const done = this.seen.get(message.id);
+    if (done !== undefined) {
+      if (done) this.confirm(message.id);
+      return;
+    }
+    this.seen.set(message.id, false);
+    if (this.seen.size > SEEN_LIMIT) {
+      const oldest = this.seen.keys().next().value;
+      if (oldest !== undefined) this.seen.delete(oldest);
+    }
+    Promise.resolve()
+      .then(() => this.options.onMessage(message))
+      .then(
+        () => {
+          this.seen.set(message.id, true);
+          this.confirm(message.id);
+        },
+        (error) => {
+          this.seen.delete(message.id);
+          this.options.log(`could not pass on message ${message.id}: ${error}`);
+        },
+      );
+  }
+
+  /** Tells the hub it can forget message [id]. While disconnected, the hub sends it again on the next join. */
+  private confirm(id: string): void {
+    const socket = this.socket;
+    if (!this.joinedName || socket?.readyState !== WebSocket.OPEN) return;
+    const frame: ClientFrame = { type: "ack", id };
+    socket.send(JSON.stringify(frame));
   }
 
   private handleHelloRejected(code: string, message: string): void {

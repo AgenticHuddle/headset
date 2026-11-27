@@ -3,7 +3,13 @@ import type { Server, ServerWebSocket } from "bun";
 import { HubLink } from "../src/hubLink.ts";
 import type { ClientFrame, HuddleMessage, ServerFrame } from "../src/protocol.ts";
 
-type FakeHub = { server: Server<undefined>; url: string; hellos: string[]; sockets: ServerWebSocket<undefined>[] };
+type FakeHub = {
+  server: Server<undefined>;
+  url: string;
+  hellos: string[];
+  acks: (boolean | undefined)[];
+  sockets: ServerWebSocket<undefined>[];
+};
 
 let hub: FakeHub | undefined;
 const links: HubLink[] = [];
@@ -13,6 +19,7 @@ function fakeHub(
   options: { taken?: string[]; refused?: string; onFrame?: (frame: ClientFrame) => ServerFrame | undefined } = {},
 ): FakeHub {
   const hellos: string[] = [];
+  const acks: (boolean | undefined)[] = [];
   const sockets: ServerWebSocket<undefined>[] = [];
   const server = Bun.serve({
     port: 0,
@@ -26,6 +33,7 @@ function fakeHub(
         const reply = (value: ServerFrame) => ws.send(JSON.stringify(value));
         if (frame.type === "hello") {
           hellos.push(frame.name);
+          acks.push(frame.acks);
           if (options.refused) {
             reply({ type: "error", code: options.refused, message: "nope" });
             ws.close();
@@ -42,7 +50,7 @@ function fakeHub(
       },
     },
   });
-  hub = { server, url: `ws://127.0.0.1:${server.port}/huddle`, hellos, sockets };
+  hub = { server, url: `ws://127.0.0.1:${server.port}/huddle`, hellos, acks, sockets };
   return hub;
 }
 
@@ -82,6 +90,75 @@ test("joins, matches replies to requests by ref and passes messages on", async (
 
   expect(reply).toEqual({ type: "ack", id: "m1", status: "delivered", ref: "r1" });
   expect(received[0]?.text).toBe("yo");
+});
+
+test("asks for acks and confirms a message only after it was passed on, and only passes it on once", async () => {
+  const frames: ClientFrame[] = [];
+  const { url, sockets, acks } = fakeHub({
+    onFrame: (frame) => {
+      frames.push(frame);
+      return undefined;
+    },
+  });
+  const received: HuddleMessage[] = [];
+  let finish = () => {};
+  const l = link(url, ["bob"], (m) => {
+    received.push(m);
+    return new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+  });
+  const deliver = () =>
+    sockets[0]?.send(JSON.stringify({ type: "message", id: "m1", from: "alice", to: "bob", text: "yo", sentAt: "t", hops: 0 }));
+
+  l.connect();
+  await until(() => l.joinedName === "bob");
+  deliver();
+  await until(() => received.length === 1);
+  deliver();
+  await Bun.sleep(30);
+  const beforeFinish = frames.length;
+  finish();
+  await until(() => frames.length === 1);
+  deliver();
+  await until(() => frames.length === 2);
+
+  expect(acks).toEqual([true]);
+  expect(beforeFinish).toBe(0);
+  expect(received).toHaveLength(1);
+  expect(frames).toEqual([
+    { type: "ack", id: "m1" },
+    { type: "ack", id: "m1" },
+  ]);
+});
+
+test("does not confirm a message it could not pass on and passes it on when it comes again", async () => {
+  const frames: ClientFrame[] = [];
+  const { url, sockets } = fakeHub({
+    onFrame: (frame) => {
+      frames.push(frame);
+      return undefined;
+    },
+  });
+  let attempts = 0;
+  const l = link(url, ["bob"], () => {
+    attempts++;
+    if (attempts === 1) throw new Error("stdio closed");
+  });
+  const deliver = () =>
+    sockets[0]?.send(JSON.stringify({ type: "message", id: "m1", from: "alice", to: "bob", text: "yo", sentAt: "t", hops: 0 }));
+
+  l.connect();
+  await until(() => l.joinedName === "bob");
+  deliver();
+  await until(() => attempts === 1);
+  await Bun.sleep(30);
+  const afterFailure = frames.length;
+  deliver();
+  await until(() => frames.length === 1);
+
+  expect(afterFailure).toBe(0);
+  expect(attempts).toBe(2);
 });
 
 test("moves to the next candidate name when the hub says the name is taken", async () => {

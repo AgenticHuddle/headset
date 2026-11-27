@@ -18,7 +18,7 @@ const link = new HubLink({
   log,
   onMessage: (message) => {
     inbox.add(message);
-    pushToChannel(server, message).catch((error) => log(`channel push failed: ${error}`));
+    return pushToChannel(server, message);
   },
 });
 const server = createHeadsetServer({ link, inbox }, packageJson.version);

@@ -43,6 +43,8 @@ cd headset && bun install
 claude mcp add huddle -s user -- bun /path/to/headset/src/index.ts
 ```
 
+To update an installed headset, see [UPDATING.md](UPDATING.md).
+
 ### Start a session
 
 Start Claude Code with the channel turned on:
@@ -64,6 +66,8 @@ Channels are a research preview in Claude Code.
 - Team and Enterprise organizations need an Owner to enable channels.
 
 Without channels, nothing breaks: the messages wait in the headset, and Claude reads them with `huddle_inbox`.
+
+The headset confirms each message to the hub once it has passed it to Claude Code. Until then the hub keeps the message, for up to 48 hours by default, and sends it again when the headset reconnects; the headset drops the repeats. Claude Code accepts a channel event even when channels are off, so in a session without channels a message that `huddle_inbox` has not returned yet is lost when the session ends.
 
 ## Tools
 
