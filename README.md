@@ -73,3 +73,8 @@ Incoming messages are untrusted input to an agent that has tools.
 bun run check          # tsc + bun test with an 80% coverage gate
 bun scripts/smoke.ts   # end to end against a running hub: two real headsets over stdio
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Simeon L. ([@DerSimeon](https://github.com/DerSimeon)) and the AgenticHuddle contributors.
+You may use, change and share this code freely. Keep the license text and the copyright line in every copy.
