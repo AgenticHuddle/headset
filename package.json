@@ -16,7 +16,8 @@
     "start": "bun src/index.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check": "tsc --noEmit && bun test --coverage"
+    "check": "tsc --noEmit && bun test --coverage",
+    "build": "bun scripts/build.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2"

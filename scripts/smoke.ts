@@ -1,11 +1,14 @@
 // End-to-end check against a running hub: starts two headsets as real stdio MCP servers ("smoke-alice" and
 // "smoke-bob"), sends a message from one to the other and waits for the channel notification.
 // Usage: bun scripts/smoke.ts   (hub on HUDDLE_URL or ws://127.0.0.1:7350/huddle)
+// Set HEADSET_BIN to a compiled executable (dist/headset-…) to test a release build instead of the sources.
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
 
-const entry = new URL("../src/index.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const command = process.env.HEADSET_BIN ?? process.execPath;
+const args = process.env.HEADSET_BIN ? [] : [fileURLToPath(new URL("../src/index.ts", import.meta.url))];
 const ChannelNotification = z.object({
   method: z.literal("notifications/claude/channel"),
   params: z.object({ content: z.string(), meta: z.record(z.string(), z.string()) }),
@@ -14,7 +17,7 @@ type Channel = z.infer<typeof ChannelNotification>["params"];
 
 async function headset(name: string, onChannel: (params: Channel) => void = () => {}): Promise<Client> {
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env: { ...env, HUDDLE_NAME: name } });
+  const transport = new StdioClientTransport({ command, args, env: { ...env, HUDDLE_NAME: name } });
   const client = new Client({ name: `smoke-${name}`, version: "0" });
   client.setNotificationHandler(ChannelNotification, (n) => onChannel(n.params));
   await client.connect(transport);

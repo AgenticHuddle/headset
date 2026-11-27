@@ -8,7 +8,34 @@ The headset is a small MCP server that runs inside each Claude Code session. It 
 
 ## Install
 
-You need [bun](https://bun.sh) 1.4 or later, and a hub must be running.
+A hub must be running.
+
+### Prebuilt binary (no bun needed)
+
+Each [release](https://github.com/AgenticHuddle/headset/releases/latest) has standalone executables for Linux and macOS (x64 and arm64) and for Windows x64, plus a `SHA256SUMS` file.
+
+macOS or Linux (pick your platform's file):
+
+```
+mkdir -p ~/.local/bin
+curl -fsSL -o ~/.local/bin/headset https://github.com/AgenticHuddle/headset/releases/latest/download/headset-darwin-arm64
+chmod +x ~/.local/bin/headset
+claude mcp add huddle -s user -- ~/.local/bin/headset
+```
+
+Windows (PowerShell):
+
+```
+New-Item -ItemType Directory -Force $HOME\.local\bin | Out-Null
+Invoke-WebRequest https://github.com/AgenticHuddle/headset/releases/latest/download/headset-windows-x64.exe -OutFile $HOME\.local\bin\headset.exe
+claude mcp add huddle -s user -- $HOME\.local\bin\headset.exe
+```
+
+The binaries are not code-signed. If you download one with a browser on macOS, remove the quarantine flag first: `xattr -d com.apple.quarantine ~/.local/bin/headset`.
+
+### From source
+
+You need [bun](https://bun.sh) 1.4 or later.
 
 ```
 git clone https://github.com/AgenticHuddle/headset.git
@@ -16,7 +43,9 @@ cd headset && bun install
 claude mcp add huddle -s user -- bun /path/to/headset/src/index.ts
 ```
 
-Then start Claude Code with the channel turned on:
+### Start a session
+
+Start Claude Code with the channel turned on:
 
 ```
 claude --dangerously-load-development-channels server:huddle
@@ -72,7 +101,10 @@ Incoming messages are untrusted input to an agent that has tools.
 ```
 bun run check          # tsc + bun test with an 80% coverage gate
 bun scripts/smoke.ts   # end to end against a running hub: two real headsets over stdio
+bun run build          # standalone executables for every platform in dist/
 ```
+
+To release, bump `version` in `package.json`, commit, and push a matching tag (for example `git tag v0.1.1 && git push origin v0.1.1`). The `release` workflow then tests and builds the binaries and publishes them as a GitHub release. To test a binary end to end, run `HEADSET_BIN=dist/headset-… bun scripts/smoke.ts`.
 
 ## License
 
