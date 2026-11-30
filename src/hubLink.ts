@@ -7,6 +7,11 @@ export type HubLinkOptions = {
   /** Gets each message once. The hub is told the message arrived only after this has finished. */
   onMessage: (message: HuddleMessage) => void | Promise<void>;
   log: (line: string) => void;
+  /** Called each time the hub accepts the hello, with the name it gave and who is online. */
+  onJoin?: (name: string, online: string[]) => void;
+  /** Called when who is online differs from what was last reported; the link asks every [rosterIntervalMs]. */
+  onRoster?: (online: string[]) => void;
+  rosterIntervalMs?: number;
   requestTimeoutMs?: number;
   initialRetryMs?: number;
 };
@@ -29,6 +34,9 @@ export class HubLink {
   private nextRef = 0;
   private retryMs: number;
   private stopped = false;
+  private rosterTimer?: ReturnType<typeof setInterval>;
+  /** The last reported roster, as JSON. */
+  private roster = "";
   private readonly pending = new Map<string, Pending>();
   /** Recent message ids: false while onMessage runs, true once it has finished. */
   private readonly seen = new Map<string, boolean>();
@@ -56,6 +64,7 @@ export class HubLink {
 
   close(): void {
     this.stopped = true;
+    clearInterval(this.rosterTimer);
     this.socket?.close();
   }
 
@@ -96,6 +105,8 @@ export class HubLink {
         this.joinedName = frame.name;
         this.retryMs = this.options.initialRetryMs ?? 500;
         this.options.log(`joined the huddle as ${frame.name}; online: ${frame.online.join(", ")}`);
+        this.options.onJoin?.(frame.name, frame.online);
+        this.watchRoster(frame.online);
         return;
       case "message":
         this.receive(frame);
@@ -109,6 +120,23 @@ export class HubLink {
           this.handleHelloRejected(frame.code, frame.message);
         }
     }
+  }
+
+  // ponytail: polls because the hub pushes no presence frames; have the hub broadcast rosters if 5s lag or the
+  // traffic ever matters.
+  private watchRoster(online: string[]): void {
+    clearInterval(this.rosterTimer);
+    if (!this.options.onRoster) return;
+    this.roster = JSON.stringify(online);
+    this.rosterTimer = setInterval(async () => {
+      // A missed poll (timeout, disconnect) is simply retried on the next tick.
+      const reply = await this.request({ type: "who" }).catch(() => undefined);
+      if (reply?.type !== "roster") return;
+      const next = JSON.stringify(reply.online);
+      if (next === this.roster) return;
+      this.roster = next;
+      this.options.onRoster?.(reply.online);
+    }, this.options.rosterIntervalMs ?? 5_000);
   }
 
   /** Passes [message] on once and confirms it afterwards. A repeat is only confirmed again. */
@@ -158,6 +186,7 @@ export class HubLink {
   private handleClose(): void {
     if (this.joinedName) this.options.log("disconnected from the huddle hub");
     this.joinedName = undefined;
+    clearInterval(this.rosterTimer);
     for (const pending of this.pending.values()) pending.reject(new Error("Disconnected from the huddle hub."));
     this.pending.clear();
     if (this.stopped) return;

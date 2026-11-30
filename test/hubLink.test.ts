@@ -161,6 +161,39 @@ test("does not confirm a message it could not pass on and passes it on when it c
   expect(attempts).toBe(2);
 });
 
+test("reports who is online only when it changes after joining", async () => {
+  let online = ["bob"];
+  let asked = 0;
+  const { url } = fakeHub({
+    onFrame: (frame) => {
+      if (frame.type !== "who") return undefined;
+      asked++;
+      return { type: "roster", online, ref: frame.ref };
+    },
+  });
+  const rosters: string[][] = [];
+  const l = new HubLink({
+    url,
+    candidates: ["bob"],
+    onMessage: () => {},
+    onRoster: (names) => rosters.push(names),
+    rosterIntervalMs: 10,
+    log: () => {},
+  });
+  links.push(l);
+
+  l.connect();
+  await until(() => asked >= 2);
+  const unchanged = rosters.length;
+  online = ["alice", "bob"];
+  await until(() => rosters.length === 1);
+  online = ["bob"];
+  await until(() => rosters.length === 2);
+
+  expect(unchanged).toBe(0);
+  expect(rosters).toEqual([["alice", "bob"], ["bob"]]);
+});
+
 test("moves to the next candidate name when the hub says the name is taken", async () => {
   const { url, hellos } = fakeHub({ taken: ["billing-api"] });
   const l = link(url, ["billing-api", "billing-api-2"]);

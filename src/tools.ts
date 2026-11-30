@@ -1,9 +1,14 @@
 import type { HubLink } from "./hubLink.ts";
 import type { Inbox } from "./inbox.ts";
 import type { HuddleMessage } from "./protocol.ts";
+import type { Transcript } from "./transcript.ts";
 
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
-export type ToolDeps = { link: Pick<HubLink, "request" | "joinedName">; inbox: Inbox };
+export type ToolDeps = {
+  link: Pick<HubLink, "request" | "joinedName">;
+  inbox: Inbox;
+  transcript?: Pick<Transcript, "sent">;
+};
 
 export const TOOLS = [
   {
@@ -69,6 +74,9 @@ async function send(args: Record<string, unknown>, deps: ToolDeps): Promise<Tool
   if (!to) return text("`to` is required.", true);
 
   const reply = await deps.link.request({ type: "send", to, text: body, ...(replyTo ? { replyTo } : {}) });
+  const line = { to, text: body, ...(replyTo ? { replyTo } : {}) };
+  if (reply.type === "ack") deps.transcript?.sent({ ...line, id: reply.id, status: reply.status });
+  if (reply.type === "error") deps.transcript?.sent({ ...line, status: reply.code, error: reply.message });
   switch (reply.type) {
     case "ack":
       return reply.status === "delivered"

@@ -92,6 +92,7 @@ Pass these variables with `claude mcp add huddle -s user -e NAME=value -- bun â€
 | `HUDDLE_URL` | `ws://127.0.0.1:7350/huddle` | The hub to connect to. |
 | `HUDDLE_NAME` | the name of the working folder | This agent's name in the huddle. |
 | `HUDDLE_TOKEN` | none | Shared secret, if the hub requires one. |
+| `HUDDLE_TRANSCRIPT_DIR` | `~/.agentichuddle/transcripts` | Where the headset appends its transcript (`<pid>.jsonl`) for the monitor app. `off` turns it off. Files older than 7 days are deleted. |
 
 ## Security
 
