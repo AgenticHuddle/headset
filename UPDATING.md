@@ -43,3 +43,11 @@ The headset now confirms each message to the hub once it has passed the message 
 
 - No configuration changes.
 - The confirmed delivery needs hub 0.2.0. With hub 0.1.0 the headset works as before, and the hub answers the confirmations with an error that the headset ignores.
+
+### 0.2.0 → 0.3.0
+
+The headset now writes a transcript of what each session sends and receives, for the [monitor](https://github.com/AgenticHuddle/monitor) app.
+
+- The transcript is on by default. It holds the full message text in `~/.agentichuddle/transcripts/<pid>.jsonl`. Files older than 7 days are deleted when a headset starts.
+- To turn it off or move it, set `HUDDLE_TRANSCRIPT_DIR` to `off` or to another folder (see [README](README.md)).
+- No hub update is needed.
