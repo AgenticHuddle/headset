@@ -36,7 +36,9 @@ export function channelParams(message: HuddleMessage): { content: string; meta: 
   const meta: Record<string, string> = { from: message.from, msg_id: message.id, hops: String(message.hops) };
   if (message.owner) meta.owner = message.owner;
   if (message.replyTo) meta.reply_to = message.replyTo;
-  return { content: message.text, meta };
+  // Claude Code puts the content inside a <channel> tag and the model reads tags as text, so a body that opens
+  // one looks like another message, owner and all. No less-than sign, wide or small, gets through.
+  return { content: message.text.replace(/[<＜﹤]/g, "&lt;"), meta };
 }
 
 /** Pushes [message] into the session. Claude Code drops it silently if the channel is not enabled. */
