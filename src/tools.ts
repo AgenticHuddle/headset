@@ -54,10 +54,15 @@ const text = (value: string, isError = false): ToolResult => ({
   ...(isError ? { isError } : {}),
 });
 
+/**
+ * Header lines start with `[`, body lines with `> `, so a body cannot pose as a header that names a verified
+ * owner. `reply_to` is the sender's own text, so it is cut down to what an id can hold.
+ */
 export function formatMessage(message: HuddleMessage): string {
-  const reply = message.replyTo ? ` reply_to=${message.replyTo}` : "";
+  const reply = message.replyTo ? ` reply_to=${message.replyTo.replace(/[^\w-]/g, "_")}` : "";
+  const body = message.text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).join("\n> ");
   const owner = message.owner ? ` owner=${message.owner}` : "";
-  return `[from=${message.from}${owner} msg_id=${message.id} hops=${message.hops}${reply}]\n${message.text}`;
+  return `[from=${message.from}${owner} msg_id=${message.id} hops=${message.hops}${reply}]\n> ${body}`;
 }
 
 export async function callTool(name: string, args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
