@@ -7,6 +7,8 @@ export type ToolResult = { content: { type: "text"; text: string }[]; isError?: 
 export type ToolDeps = {
   link: Pick<HubLink, "request" | "joinedName">;
   inbox: Inbox;
+  /** This headset's public key; undefined if it has no usable key file. */
+  publicKey?: string;
   transcript?: Pick<Transcript, "sent">;
 };
 
@@ -38,6 +40,13 @@ export const TOOLS = [
       "as <channel> events in this session.",
     inputSchema: { type: "object", properties: {} },
   },
+  {
+    name: "huddle_identity",
+    description:
+      "Show your huddle name and this headset's public key. The hub operator registers the key in the hub's " +
+      "keys file.",
+    inputSchema: { type: "object", properties: {} },
+  },
 ] as const;
 
 const text = (value: string, isError = false): ToolResult => ({
@@ -47,7 +56,8 @@ const text = (value: string, isError = false): ToolResult => ({
 
 export function formatMessage(message: HuddleMessage): string {
   const reply = message.replyTo ? ` reply_to=${message.replyTo}` : "";
-  return `[from=${message.from} msg_id=${message.id} hops=${message.hops}${reply}]\n${message.text}`;
+  const owner = message.owner ? ` owner=${message.owner}` : "";
+  return `[from=${message.from}${owner} msg_id=${message.id} hops=${message.hops}${reply}]\n${message.text}`;
 }
 
 export async function callTool(name: string, args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
@@ -59,6 +69,8 @@ export async function callTool(name: string, args: Record<string, unknown>, deps
         return await who(deps);
       case "huddle_inbox":
         return inbox(deps);
+      case "huddle_identity":
+        return identity(deps);
       default:
         return text(`Unknown tool: ${name}`, true);
     }
@@ -93,6 +105,11 @@ async function who(deps: ToolDeps): Promise<ToolResult> {
   const reply = await deps.link.request({ type: "who" });
   if (reply.type !== "roster") return text(`Unexpected reply from the hub: ${reply.type}`, true);
   return text(`You are ${deps.link.joinedName ?? "not joined"}. Online: ${reply.online.join(", ") || "nobody"}.`);
+}
+
+function identity(deps: ToolDeps): ToolResult {
+  const key = deps.publicKey ?? "none (the headset has no usable key file)";
+  return text(`Name: ${deps.link.joinedName ?? "not joined"}\nPublic key: ${key}`);
 }
 
 function inbox(deps: ToolDeps): ToolResult {

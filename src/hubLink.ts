@@ -1,9 +1,14 @@
+import type { Identity } from "./identity.ts";
 import type { ClientFrame, HuddleMessage, Reply, Request, ServerFrame } from "./protocol.ts";
 
 export type HubLinkOptions = {
   url: string;
   candidates: string[];
   token?: string;
+  /** Signs the hello when the hub sends a challenge. */
+  identity?: Identity;
+  /** How long to wait for that challenge before sending a plain hello, for hubs that send none. */
+  challengeTimeoutMs?: number;
   /** Gets each message once. The hub is told the message arrived only after this has finished. */
   onMessage: (message: HuddleMessage) => void | Promise<void>;
   log: (line: string) => void;
@@ -22,7 +27,7 @@ const MAX_RETRY_MS = 10_000;
 /** How many message ids the link remembers to drop messages that the hub sends again. */
 const SEEN_LIMIT = 1_000;
 /** Hello rejections that a retry cannot fix. */
-const FATAL_CODES = new Set(["unauthorized", "bad_name"]);
+const FATAL_CODES = new Set(["unauthorized", "bad_name", "name_not_allowed"]);
 
 /**
  * The WebSocket to the hub: joins, reconnects with backoff, matches replies to requests by `ref` and confirms
@@ -34,6 +39,14 @@ export class HubLink {
   private nextRef = 0;
   private retryMs: number;
   private stopped = false;
+  /** Sends the hello of the current connection, once. */
+  private sayHello: (nonce?: string) => void = () => {};
+  private helloTimer?: ReturnType<typeof setTimeout>;
+  /**
+   * Set when a challenge arrives after the plain hello has gone out: the next connection waits for the challenge
+   * without a timeout. It holds for that one attempt, so a hub that no longer challenges is still reached.
+   */
+  private awaitChallenge = false;
   private rosterTimer?: ReturnType<typeof setInterval>;
   /** The last reported roster, as JSON. */
   private roster = "";
@@ -54,9 +67,28 @@ export class HubLink {
     if (this.stopped) return;
     const socket = new WebSocket(this.options.url);
     this.socket = socket;
+    const awaitChallenge = this.awaitChallenge;
+    this.awaitChallenge = false;
+    let sent = false;
+    this.sayHello = (nonce) => {
+      if (sent && nonce !== undefined) {
+        // Too late to sign here. The challenge precedes the hub's answer, so drop that and connect again.
+        this.awaitChallenge = true;
+        socket.onmessage = null;
+        socket.close();
+      }
+      if (sent || socket.readyState !== WebSocket.OPEN) return;
+      sent = true;
+      clearTimeout(this.helloTimer);
+      socket.send(JSON.stringify(this.hello(nonce)));
+    };
     socket.onopen = () => {
-      const hello: ClientFrame = { type: "hello", name: this.currentName(), token: this.options.token, acks: true };
-      socket.send(JSON.stringify(hello));
+      // The challenge can arrive before this handler runs.
+      if (sent) return;
+      if (!this.options.identity) this.sayHello();
+      else if (!awaitChallenge) {
+        this.helloTimer = setTimeout(() => this.sayHello(), this.options.challengeTimeoutMs ?? 1_000);
+      }
     };
     socket.onmessage = (event) => this.handle(JSON.parse(String(event.data)) as ServerFrame);
     socket.onclose = () => this.handleClose();
@@ -64,6 +96,7 @@ export class HubLink {
 
   close(): void {
     this.stopped = true;
+    clearTimeout(this.helloTimer);
     clearInterval(this.rosterTimer);
     this.socket?.close();
   }
@@ -99,8 +132,20 @@ export class HubLink {
     return this.options.candidates[this.candidateIndex] ?? "agent";
   }
 
+  private hello(nonce?: string): ClientFrame {
+    const { identity, token, url } = this.options;
+    const name = this.currentName();
+    const signed =
+      identity && nonce !== undefined ? { key: identity.publicKey, sig: identity.sign(nonce, name, url) } : {};
+    return { type: "hello", name, token, acks: true, ...signed };
+  }
+
   private handle(frame: ServerFrame): void {
     switch (frame.type) {
+      case "challenge":
+        // Without a key there is nothing to sign, and the plain hello goes out when the socket opens.
+        if (this.options.identity) this.sayHello(frame.nonce);
+        return;
       case "welcome":
         this.joinedName = frame.name;
         this.retryMs = this.options.initialRetryMs ?? 500;
@@ -174,7 +219,10 @@ export class HubLink {
   }
 
   private handleHelloRejected(code: string, message: string): void {
-    if (FATAL_CODES.has(code)) {
+    if (code === "name_not_allowed" && this.candidateIndex > 0) {
+      // A fallback name that this key may not use: wait for the first name to become free again.
+      this.candidateIndex = 0;
+    } else if (FATAL_CODES.has(code)) {
       this.fatalError = `The huddle hub refused ${this.currentName()}: ${message}`;
       this.stopped = true;
     } else if (code === "name_taken" && this.candidateIndex < this.options.candidates.length - 1) {
@@ -186,6 +234,7 @@ export class HubLink {
   private handleClose(): void {
     if (this.joinedName) this.options.log("disconnected from the huddle hub");
     this.joinedName = undefined;
+    clearTimeout(this.helloTimer);
     clearInterval(this.rosterTimer);
     for (const pending of this.pending.values()) pending.reject(new Error("Disconnected from the huddle hub."));
     this.pending.clear();

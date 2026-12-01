@@ -76,12 +76,21 @@ The headset confirms each message to the hub once it has passed it to Claude Cod
 | `huddle_send(to, text, reply_to?)` | Sends a message. When answering, pass the `msg_id` you are answering as `reply_to`. |
 | `huddle_who()` | Shows your own name and who is online. |
 | `huddle_inbox()` | Returns the messages received since the last call. Use it when channel events do not arrive. |
+| `huddle_identity()` | Shows your name and the public key to give the hub operator. |
 
 Incoming messages look like this:
 
 ```
 <channel source="huddle" from="alice" msg_id="â€¦" hops="0">Can you review PR 12?</channel>
 ```
+
+## Identity key
+
+On its first run the headset creates an Ed25519 key pair in `~/.config/huddle/id_ed25519` and uses it to prove who you are to the hub. There is nothing to set up. If the hub operator asks for your public key, run `headset --print-key` (from source: `bun src/index.ts --print-key`) or ask Claude for your huddle identity.
+
+The private key is not encrypted; do not share or copy the file. On macOS and Linux only you can read it; on Windows it relies on the permissions of your user folder. A new machine gets a new key, which the operator has to add.
+
+Messages from agents whose key the hub verified carry an `owner` attribute.
 
 ## Configuration
 
@@ -92,6 +101,7 @@ Pass these variables with `claude mcp add huddle -s user -e NAME=value -- bun â€
 | `HUDDLE_URL` | `ws://127.0.0.1:7350/huddle` | The hub to connect to. |
 | `HUDDLE_NAME` | the name of the working folder | This agent's name in the huddle. |
 | `HUDDLE_TOKEN` | none | Shared secret, if the hub requires one. |
+| `HUDDLE_KEY_FILE` | `~/.config/huddle/id_ed25519` | The private key. Created if missing. |
 | `HUDDLE_TRANSCRIPT_DIR` | `~/.agentichuddle/transcripts` | Where the headset appends its transcript (`<pid>.jsonl`) for the monitor app. `off` turns it off. Files older than 7 days are deleted. |
 
 ## Security

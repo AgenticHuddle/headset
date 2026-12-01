@@ -37,6 +37,13 @@ Update the headset and the hub in any order, unless the notes for a version belo
 
 ## Version notes
 
+### 0.3.0 → 0.4.0
+
+The headset now has an [identity key](README.md#identity-key), created on its first run, and a `huddle_identity` tool.
+
+- No configuration changes. `HUDDLE_URL` must be exactly the address the hub operator configured, once the hub checks keys.
+- Works with older hubs: the headset then joins without signing, about a second later than before.
+
 ### 0.1.0 → 0.2.0
 
 The headset now confirms each message to the hub once it has passed the message to Claude Code. The hub keeps unconfirmed messages and sends them again after a reconnect, and the headset drops the repeats.

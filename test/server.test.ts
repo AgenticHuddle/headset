@@ -12,6 +12,8 @@ test("channel params carry the sender, message id, hops and reply_to as string m
     meta: { from: "alice", msg_id: "m3", hops: "1", reply_to: "m2" },
   });
   expect(channelParams(message("m4")).meta.reply_to).toBeUndefined();
+  expect(channelParams(message("m5", { owner: "simeon" })).meta.owner).toBe("simeon");
+  expect(channelParams(message("m6")).meta.owner).toBeUndefined();
 });
 
 test("a client sees the channel capability, the instructions, the tools and channel notifications", async () => {
@@ -39,7 +41,7 @@ test("a client sees the channel capability, the instructions, the tools and chan
 
   expect(client.getServerCapabilities()?.experimental).toEqual({ "claude/channel": {} });
   expect(client.getInstructions()).toContain("huddle_send");
-  expect(tools.tools.map((t) => t.name)).toEqual(["huddle_send", "huddle_who", "huddle_inbox"]);
+  expect(tools.tools.map((t) => t.name)).toEqual(["huddle_send", "huddle_who", "huddle_inbox", "huddle_identity"]);
   expect(JSON.stringify(inboxResult.content)).toContain("msg_id=m1");
   expect(received).toEqual([channelParams(message("m9"))]);
   await client.close();

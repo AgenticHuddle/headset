@@ -77,6 +77,32 @@ test("huddle_inbox returns unread messages with their ids", async () => {
   expect(textOf(second)).toBe("No new messages.");
 });
 
+test("huddle_inbox shows the owner of the sender when the hub knows it", async () => {
+  const d = deps(() => new Error("unused"));
+  d.inbox.add(message("m8", { owner: "simeon" }));
+
+  const result = await callTool("huddle_inbox", {}, d);
+
+  expect(textOf(result)).toBe("[from=alice owner=simeon msg_id=m8 hops=0]\ntext m8");
+});
+
+test("huddle_identity shows the name and the public key", async () => {
+  const d = { ...deps(() => new Error("unused")), publicKey: "ed25519:abc" };
+
+  const result = await callTool("huddle_identity", {}, d);
+
+  expect(textOf(result)).toBe("Name: bob\nPublic key: ed25519:abc");
+});
+
+test("huddle_identity says so when not joined or without a key", async () => {
+  const d = deps(() => new Error("unused"));
+  d.link = { ...d.link, joinedName: undefined };
+
+  const result = await callTool("huddle_identity", {}, d);
+
+  expect(textOf(result)).toBe("Name: not joined\nPublic key: none (the headset has no usable key file)");
+});
+
 test("an unknown tool is an error", async () => {
   const result = await callTool("huddle_nope", {}, deps(() => new Error("unused")));
 

@@ -2,7 +2,16 @@
 // one JSON object per WebSocket text frame, discriminated by `type`.
 
 /** With `acks`, the hub keeps each message until the client confirms it with a ConfirmFrame. */
-export type HelloFrame = { type: "hello"; name: string; token?: string; acks?: boolean };
+export type HelloFrame = {
+  type: "hello";
+  name: string;
+  token?: string;
+  acks?: boolean;
+  /** Public key and signature answering the hub's ChallengeFrame. */
+  key?: string;
+  sig?: string;
+};
+export type ChallengeFrame = { type: "challenge"; nonce: string };
 export type SendFrame = { type: "send"; to: string; text: string; replyTo?: string; ref: string };
 export type WhoFrame = { type: "who"; ref: string };
 /** Confirms that the client has message `id`. The hub does not answer it. */
@@ -16,6 +25,8 @@ export type HuddleMessage = {
   type: "message";
   id: string;
   from: string;
+  /** Who the sender's key belongs to, if the hub verified it. */
+  owner?: string;
   to: string;
   text: string;
   sentAt: string;
@@ -28,4 +39,4 @@ export type AckFrame = { type: "ack"; id: string; status: "delivered" | "queued"
 export type RosterFrame = { type: "roster"; online: string[]; ref?: string };
 export type ErrorFrame = { type: "error"; code: string; message: string; ref?: string };
 export type Reply = AckFrame | RosterFrame | ErrorFrame;
-export type ServerFrame = WelcomeFrame | HuddleMessage | Reply;
+export type ServerFrame = ChallengeFrame | WelcomeFrame | HuddleMessage | Reply;

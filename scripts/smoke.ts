@@ -39,7 +39,8 @@ async function until<T>(get: () => T | undefined | Promise<T | undefined>, what:
 
 let received: Channel | undefined;
 const bob = await headset("smoke-bob", (params) => {
-  received = params;
+  // The hub can send notices of its own.
+  if (params.meta.from === "smoke-alice") received = params;
 });
 const alice = await headset("smoke-alice");
 
