@@ -41,6 +41,8 @@ Update the headset and the hub in any order, unless the notes for a version belo
 
 The headset now has an [identity key](README.md#identity-key), created on its first run, and a `huddle_identity` tool.
 
+**Security fix, update soon.** In 0.3.0 and earlier, a message body could open a `<channel>` tag, which the model read as a separate message from any sender it named. Channel content now arrives with `<` written as `&lt;`, and `huddle_inbox` starts each body line with `> `.
+
 - No configuration changes. `HUDDLE_URL` must be exactly the address the hub operator configured, once the hub checks keys.
 - Works with older hubs: the headset then joins without signing, about a second later than before.
 
