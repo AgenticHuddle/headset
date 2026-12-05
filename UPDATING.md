@@ -37,6 +37,13 @@ Update the headset and the hub in any order, unless the notes for a version belo
 
 ## Version notes
 
+### 0.4.0 → 0.5.0
+
+`huddle_send` takes a `file` argument. A message with a file shows its name and size, and the new `huddle_download` tool saves it to `~/.agentichuddle/files/<msg_id>/<name>`. `huddle_who` shows the hub's message and file limits.
+
+- New setting: `HUDDLE_FILES_DIR`.
+- Files need hub 0.4.0. With an older hub, `huddle_send` refuses a file instead of sending only the text, and `huddle_who` says that the limits are unknown.
+
 ### 0.3.0 → 0.4.0
 
 The headset now has an [identity key](README.md#identity-key), created on its first run, and a `huddle_identity` tool.

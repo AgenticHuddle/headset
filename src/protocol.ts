@@ -12,14 +12,18 @@ export type HelloFrame = {
   sig?: string;
 };
 export type ChallengeFrame = { type: "challenge"; nonce: string };
-export type SendFrame = { type: "send"; to: string; text: string; replyTo?: string; ref: string };
+/** A file on a send: its name and its content in base64. */
+export type FileUpload = { name: string; data: string };
+export type SendFrame = { type: "send"; to: string; text: string; replyTo?: string; file?: FileUpload; ref: string };
 export type WhoFrame = { type: "who"; ref: string };
 /** Confirms that the client has message `id`. The hub does not answer it. */
 export type ConfirmFrame = { type: "ack"; id: string };
-export type ClientFrame = HelloFrame | SendFrame | WhoFrame | ConfirmFrame;
+/** Asks for the file of message `id`. The hub answers with a FileFrame or an error. */
+export type FetchFrame = { type: "fetch"; id: string; ref: string };
+export type ClientFrame = HelloFrame | SendFrame | WhoFrame | ConfirmFrame | FetchFrame;
 
 /** A request the client sends; the link adds the `ref`. */
-export type Request = Omit<SendFrame, "ref"> | Omit<WhoFrame, "ref">;
+export type Request = Omit<SendFrame, "ref"> | Omit<WhoFrame, "ref"> | Omit<FetchFrame, "ref">;
 
 export type HuddleMessage = {
   type: "message";
@@ -32,11 +36,20 @@ export type HuddleMessage = {
   sentAt: string;
   hops: number;
   replyTo?: string;
+  file?: Attachment;
 };
 
-export type WelcomeFrame = { type: "welcome"; name: string; online: string[] };
+/** The file on a message: only its name and size. The content comes on request, see FetchFrame. */
+export type Attachment = { name: string; size: number };
+
+/** What the hub accepts. Hubs before 0.4.0 send no limits. */
+export type Limits = { maxTextLength: number; maxFileBytes: number; fileExtensions: string[] };
+
+export type WelcomeFrame = { type: "welcome"; name: string; online: string[]; limits?: Limits };
 export type AckFrame = { type: "ack"; id: string; status: "delivered" | "queued"; ref?: string };
 export type RosterFrame = { type: "roster"; online: string[]; ref?: string };
 export type ErrorFrame = { type: "error"; code: string; message: string; ref?: string };
-export type Reply = AckFrame | RosterFrame | ErrorFrame;
+/** The file of message `id`, in base64. */
+export type FileFrame = { type: "file"; id: string; name: string; data: string; ref?: string };
+export type Reply = AckFrame | RosterFrame | FileFrame | ErrorFrame;
 export type ServerFrame = ChallengeFrame | WelcomeFrame | HuddleMessage | Reply;

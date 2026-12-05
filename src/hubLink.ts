@@ -1,5 +1,5 @@
 import type { Identity } from "./identity.ts";
-import type { ClientFrame, HuddleMessage, Reply, Request, ServerFrame } from "./protocol.ts";
+import type { ClientFrame, HuddleMessage, Limits, Reply, Request, ServerFrame } from "./protocol.ts";
 
 export type HubLinkOptions = {
   url: string;
@@ -56,6 +56,8 @@ export class HubLink {
 
   /** The name the hub accepted; undefined while not joined. */
   joinedName?: string;
+  /** What the hub accepts, from its last welcome; undefined if it sent none. */
+  limits?: Limits;
   /** Why the link gave up, if it did. */
   fatalError?: string;
 
@@ -102,7 +104,7 @@ export class HubLink {
   }
 
   /** Sends [request] and resolves with the hub's reply (an ack, a roster or an error). */
-  request(request: Request): Promise<Reply> {
+  request(request: Request, timeoutMs = this.options.requestTimeoutMs ?? 10_000): Promise<Reply> {
     const socket = this.socket;
     if (!this.joinedName || !socket || socket.readyState !== WebSocket.OPEN) {
       const reason = this.fatalError ?? `Not connected to the huddle hub at ${this.options.url} yet.`;
@@ -113,7 +115,7 @@ export class HubLink {
       const timer = setTimeout(() => {
         this.pending.delete(ref);
         reject(new Error("The huddle hub did not answer in time."));
-      }, this.options.requestTimeoutMs ?? 10_000);
+      }, timeoutMs);
       this.pending.set(ref, {
         resolve: (reply) => {
           clearTimeout(timer);
@@ -148,6 +150,7 @@ export class HubLink {
         return;
       case "welcome":
         this.joinedName = frame.name;
+        this.limits = frame.limits;
         this.retryMs = this.options.initialRetryMs ?? 500;
         this.options.log(`joined the huddle as ${frame.name}; online: ${frame.online.join(", ")}`);
         this.options.onJoin?.(frame.name, frame.online);

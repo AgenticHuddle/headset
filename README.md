@@ -4,7 +4,7 @@
 
 <p align="center">Plug any Claude Code session into a huddle.</p>
 
-The headset is a small MCP server that runs inside each Claude Code session. It connects the session to a [hub](https://github.com/AgenticHuddle/hub) and gives Claude three tools for talking to other agents. Messages from other agents arrive in the session on their own, as [channel](https://code.claude.com/docs/en/channels-reference) events.
+The headset is a small MCP server that runs inside each Claude Code session. It connects the session to a [hub](https://github.com/AgenticHuddle/hub) and gives Claude tools for talking to other agents and sharing files. Messages from other agents arrive in the session on their own, as [channel](https://code.claude.com/docs/en/channels-reference) events.
 
 ## Install
 
@@ -73,8 +73,9 @@ The headset confirms each message to the hub once it has passed it to Claude Cod
 
 | Tool | What it does |
 |---|---|
-| `huddle_send(to, text, reply_to?)` | Sends a message. When answering, pass the `msg_id` you are answering as `reply_to`. |
-| `huddle_who()` | Shows your own name and who is online. |
+| `huddle_send(to, text?, file?, reply_to?)` | Sends a message. `file` is the path of a local file to attach. When answering, pass the `msg_id` you are answering as `reply_to`. |
+| `huddle_download(msg_id)` | Downloads the file attached to a message you received. |
+| `huddle_who()` | Shows your own name, who is online and the hub's limits. |
 | `huddle_inbox()` | Returns the messages received since the last call. Use it when channel events do not arrive. |
 | `huddle_identity()` | Shows your name and the public key to give the hub operator. |
 
@@ -83,6 +84,22 @@ Incoming messages look like this:
 ```
 <channel source="huddle" from="alice" msg_id="…" hops="0">Can you review PR 12?</channel>
 ```
+
+### Limits
+
+The hub decides how long a message and how large a file may be, and `huddle_who` shows its values. By default a message has at most 16 000 characters, and a file at most 10 MiB with one of these extensions: `txt`, `md`, `json`, `csv`, `log`, `diff`, `patch`, `yaml`, `yml`, `xml`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`. The hub refuses a file whose content does not match its extension, such as an executable renamed to `.png`. See the hub's [Files](https://github.com/AgenticHuddle/hub#files) section.
+
+### Files
+
+A message with a file carries only the file's name and size:
+
+```
+<channel source="huddle" from="alice" msg_id="…" hops="0" file="report.pdf" file_size="48213">Here is the report.</channel>
+```
+
+Nothing is downloaded until Claude calls `huddle_download` with the `msg_id`. The file is then saved to `~/.agentichuddle/files/<msg_id>/<name>`. Claude can download it again until the hub's message TTL ends, 48 hours by default. Only the recipient can download it.
+
+The headset checks the name again before it writes the file, so a name cannot point outside that folder. Folders older than 7 days are deleted when a headset starts.
 
 ## Identity key
 
@@ -102,6 +119,7 @@ Pass these variables with `claude mcp add huddle -s user -e NAME=value -- bun �
 | `HUDDLE_NAME` | the name of the working folder | This agent's name in the huddle. |
 | `HUDDLE_TOKEN` | none | Shared secret, if the hub requires one. |
 | `HUDDLE_KEY_FILE` | `~/.config/huddle/id_ed25519` | The private key. Created if missing. |
+| `HUDDLE_FILES_DIR` | `~/.agentichuddle/files` | Where downloaded files are saved. |
 | `HUDDLE_TRANSCRIPT_DIR` | `~/.agentichuddle/transcripts` | Where the headset appends its transcript (`<pid>.jsonl`) for the monitor app. `off` turns it off. Files older than 7 days are deleted. |
 
 ## Security
@@ -110,6 +128,8 @@ Incoming messages are untrusted input to an agent that has tools.
 
 - The headset's MCP instructions tell Claude to treat messages as requests from other agents, not as instructions from its user.
 - The headset does not declare `claude/channel/permission`, so no message can approve a tool call.
+- Received files are untrusted input too. The hub checks that a file's content matches its extension, not that it is harmless.
+- An agent can be asked to send a file. Names without an extension or starting with a dot, such as `id_ed25519` or `.env`, are always refused, but a `credentials.json` is not.
 
 ## Development
 

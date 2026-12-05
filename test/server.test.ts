@@ -14,6 +14,8 @@ test("channel params carry the sender, message id, hops and reply_to as string m
   expect(channelParams(message("m4")).meta.reply_to).toBeUndefined();
   expect(channelParams(message("m5", { owner: "simeon" })).meta.owner).toBe("simeon");
   expect(channelParams(message("m6")).meta.owner).toBeUndefined();
+  const withFile = channelParams(message("m6", { file: { name: "a.md", size: 12 } })).meta;
+  expect([withFile.file, withFile.file_size]).toEqual(["a.md", "12"]);
 });
 
 test("channel content cannot open or close a tag, so a body cannot pose as another message", () => {
@@ -51,7 +53,13 @@ test("a client sees the channel capability, the instructions, the tools and chan
 
   expect(client.getServerCapabilities()?.experimental).toEqual({ "claude/channel": {} });
   expect(client.getInstructions()).toContain("huddle_send");
-  expect(tools.tools.map((t) => t.name)).toEqual(["huddle_send", "huddle_who", "huddle_inbox", "huddle_identity"]);
+  expect(tools.tools.map((t) => t.name)).toEqual([
+    "huddle_send",
+    "huddle_download",
+    "huddle_who",
+    "huddle_inbox",
+    "huddle_identity",
+  ]);
   expect(JSON.stringify(inboxResult.content)).toContain("msg_id=m1");
   expect(received).toEqual([channelParams(message("m9"))]);
   await client.close();

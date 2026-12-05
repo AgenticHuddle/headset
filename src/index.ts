@@ -4,6 +4,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { readConfig } from "./config.ts";
 import { HubLink } from "./hubLink.ts";
 import { type Identity, keyFile, loadIdentity } from "./identity.ts";
+import { filesDir, pruneFiles } from "./attachments.ts";
 import { Inbox } from "./inbox.ts";
 import { createHeadsetServer, pushToChannel } from "./server.ts";
 import { Transcript, transcriptDir } from "./transcript.ts";
@@ -26,6 +27,8 @@ try {
 
 const config = readConfig(process.env, process.cwd());
 const inbox = new Inbox();
+const files = filesDir(process.env);
+pruneFiles(files);
 const transcript = new Transcript(transcriptDir(process.env), log);
 const link = new HubLink({
   url: config.url,
@@ -41,7 +44,10 @@ const link = new HubLink({
     return pushToChannel(server, message);
   },
 });
-const server = createHeadsetServer({ link, inbox, transcript, publicKey: identity?.publicKey }, packageJson.version);
+const server = createHeadsetServer(
+  { link, inbox, transcript, publicKey: identity?.publicKey, filesDir: files },
+  packageJson.version,
+);
 
 const transport = new StdioServerTransport();
 transport.onclose = () => {

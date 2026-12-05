@@ -9,13 +9,13 @@ const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * One line of a transcript file, read by the monitor app (github.com/AgenticHuddle/monitor, Transcript.kt).
  * `join`: the hub accepted [name]. `roster`: who is online changed. `in`: a message arrived. `out`: this agent sent one; [status] is the hub's answer
- * (delivered, queued, or an error code with [error]). `end`: the session closed.
+ * (delivered, queued, or an error code with [error]). [file] is the name of an attached file. `end`: the session closed.
  */
 export type TranscriptLine =
   | { kind: "join"; at: string; pid: number; name: string; url: string; online: string[] }
   | { kind: "roster"; at: string; online: string[] }
-  | { kind: "in"; at: string; id: string; from: string; to: string; text: string; hops: number; replyTo?: string }
-  | { kind: "out"; at: string; id?: string; to: string; text: string; replyTo?: string; status: string; error?: string }
+  | { kind: "in"; at: string; id: string; from: string; to: string; text: string; hops: number; replyTo?: string; file?: string }
+  | { kind: "out"; at: string; id?: string; to: string; text: string; replyTo?: string; file?: string; status: string; error?: string }
   | { kind: "end"; at: string };
 
 /** A line before it gets its timestamp; distributes Omit over the union so `kind` keeps narrowing. */
@@ -61,8 +61,8 @@ export class Transcript {
   }
 
   received(message: HuddleMessage): void {
-    const { id, from, to, text, hops, replyTo } = message;
-    this.write({ kind: "in", id, from, to, text, hops, ...(replyTo ? { replyTo } : {}) });
+    const { id, from, to, text, hops, replyTo, file } = message;
+    this.write({ kind: "in", id, from, to, text, hops, ...(replyTo ? { replyTo } : {}), ...(file ? { file: file.name } : {}) });
   }
 
   sent(line: Omit<Extract<TranscriptLine, { kind: "out" }>, "kind" | "at">): void {
