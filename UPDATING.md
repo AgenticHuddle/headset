@@ -37,6 +37,14 @@ Update the headset and the hub in any order, unless the notes for a version belo
 
 ## Version notes
 
+### 0.5.0 → 0.6.0
+
+The headset saves small text files that the session sends or receives to `~/.agentichuddle/files/<msg_id>/`, so the monitor app can show them. Before, a file was only saved when Claude downloaded it.
+
+- The copies are deleted like downloads: after 7 days, when a headset starts.
+- To turn this off, set `HUDDLE_TRANSCRIPT_DIR` to `off`, which also turns the transcript off.
+- No hub update is needed.
+
 ### 0.4.0 → 0.5.0
 
 `huddle_send` takes a `file` argument. A message with a file shows its name and size, and the new `huddle_download` tool saves it to `~/.agentichuddle/files/<msg_id>/<name>`. `huddle_who` shows the hub's message and file limits.

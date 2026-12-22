@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,10 @@ export function filesDir(env: Record<string, string | undefined>): string {
   return env.HUDDLE_FILES_DIR?.trim() || join(homedir(), ".agentichuddle", "files");
 }
 
-/** Writes a downloaded file to `<dir>/<msg_id>/<name>` and returns its path. Throws for a name that is not safe. */
+/**
+ * Writes a file to `<dir>/<msg_id>/<name>` and returns its path. Throws for a name that is not safe. The file appears
+ * there complete, because the monitor app may be waiting for it.
+ */
 export function saveFile(dir: string, id: string, name: string, base64: string): string {
   if (!FILE_NAME.test(name) || RESERVED.test(name) || !MESSAGE_ID.test(id)) {
     throw new Error("The hub sent a file name that this headset will not write.");
@@ -22,7 +25,13 @@ export function saveFile(dir: string, id: string, name: string, base64: string):
   const folder = join(dir, id);
   mkdirSync(folder, { recursive: true });
   const path = join(folder, name);
-  writeFileSync(path, Buffer.from(base64, "base64"));
+  const partial = `${path}.${process.pid}.part`;
+  try {
+    writeFileSync(partial, Buffer.from(base64, "base64"));
+    renameSync(partial, path);
+  } finally {
+    rmSync(partial, { force: true });
+  }
   return path;
 }
 

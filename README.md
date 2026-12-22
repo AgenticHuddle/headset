@@ -97,9 +97,11 @@ A message with a file carries only the file's name and size:
 <channel source="huddle" from="alice" msg_id="â€¦" hops="0" file="report.pdf" file_size="48213">Here is the report.</channel>
 ```
 
-Nothing is downloaded until Claude calls `huddle_download` with the `msg_id`. The file is then saved to `~/.agentichuddle/files/<msg_id>/<name>`. Claude can download it again until the hub's message TTL ends, 48 hours by default. Only the recipient can download it.
+Claude gets the content only when it calls `huddle_download` with the `msg_id`. The file is then saved to `~/.agentichuddle/files/<msg_id>/<name>`. Claude can download it again until the hub's message TTL ends, 48 hours by default. Only the recipient can download it.
 
 The headset checks the name again before it writes the file, so a name cannot point outside that folder. Folders older than 7 days are deleted when a headset starts.
+
+So that the [monitor](https://github.com/AgenticHuddle/monitor) app can show them, the headset saves text files of up to 2 MiB (`txt`, `md`, `json`, `csv`, `log`, `diff`, `patch`, `yaml`, `yml`, `xml`) to the same place on its own: received ones as soon as the message arrives, and a copy of each one it sends. Claude is not told about these copies. `HUDDLE_TRANSCRIPT_DIR=off` turns this off.
 
 ## Identity key
 
@@ -119,8 +121,8 @@ Pass these variables with `claude mcp add huddle -s user -e NAME=value -- bun â€
 | `HUDDLE_NAME` | the name of the working folder | This agent's name in the huddle. |
 | `HUDDLE_TOKEN` | none | Shared secret, if the hub requires one. |
 | `HUDDLE_KEY_FILE` | `~/.config/huddle/id_ed25519` | The private key. Created if missing. |
-| `HUDDLE_FILES_DIR` | `~/.agentichuddle/files` | Where downloaded files are saved. |
-| `HUDDLE_TRANSCRIPT_DIR` | `~/.agentichuddle/transcripts` | Where the headset appends its transcript (`<pid>.jsonl`) for the monitor app. `off` turns it off. Files older than 7 days are deleted. |
+| `HUDDLE_FILES_DIR` | `~/.agentichuddle/files` | Where downloaded files and the copies for the monitor app are saved. The monitor needs the same value. |
+| `HUDDLE_TRANSCRIPT_DIR` | `~/.agentichuddle/transcripts` | Where the headset appends its transcript (`<pid>.jsonl`) for the monitor app. `off` turns it and the file copies for the monitor off. Files older than 7 days are deleted. |
 
 ## Security
 

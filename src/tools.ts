@@ -3,6 +3,7 @@ import { basename, resolve } from "node:path";
 import { filesDir, saveFile } from "./attachments.ts";
 import type { HubLink } from "./hubLink.ts";
 import type { Inbox } from "./inbox.ts";
+import type { PreviewCache } from "./previews.ts";
 import type { HuddleMessage, Limits } from "./protocol.ts";
 import type { Transcript } from "./transcript.ts";
 
@@ -13,6 +14,8 @@ export type ToolDeps = {
   /** This headset's public key; undefined if it has no usable key file. */
   publicKey?: string;
   transcript?: Pick<Transcript, "sent">;
+  /** Keeps a copy of sent text files for the monitor app. */
+  previews?: Pick<PreviewCache, "save">;
   /** Where huddle_download saves files; HUDDLE_FILES_DIR or its default if left out. */
   filesDir?: string;
 };
@@ -131,11 +134,14 @@ async function send(args: Record<string, unknown>, deps: ToolDeps): Promise<Tool
   if (path && limits && statSync(path).size > limits.maxFileBytes) {
     return text(`${path} is larger than the hub's limit of ${limits.maxFileBytes} bytes.`, true);
   }
-  const file = path ? { name: basename(path), data: readFileSync(path).toString("base64") } : undefined;
+  const content = path ? readFileSync(path) : undefined;
+  const file = path && content ? { name: basename(path), data: content.toString("base64") } : undefined;
+  const fileSize = content?.length ?? 0;
   const request = { type: "send" as const, to, text: body, ...(replyTo ? { replyTo } : {}), ...(file ? { file } : {}) };
   // A large file takes a while to upload.
   const reply = await (file ? deps.link.request(request, FILE_TIMEOUT_MS) : deps.link.request(request));
-  const line = { to, text: body, ...(replyTo ? { replyTo } : {}), ...(file ? { file: file.name } : {}) };
+  const line = { to, text: body, ...(replyTo ? { replyTo } : {}), ...(file ? { file: file.name, fileSize } : {}) };
+  if (reply.type === "ack" && file) deps.previews?.save(reply.id, file.name, file.data, fileSize);
   if (reply.type === "ack") deps.transcript?.sent({ ...line, id: reply.id, status: reply.status });
   if (reply.type === "error") deps.transcript?.sent({ ...line, status: reply.code, error: reply.message });
   switch (reply.type) {

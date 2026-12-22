@@ -6,6 +6,7 @@ import { HubLink } from "./hubLink.ts";
 import { type Identity, keyFile, loadIdentity } from "./identity.ts";
 import { filesDir, pruneFiles } from "./attachments.ts";
 import { Inbox } from "./inbox.ts";
+import { PreviewCache } from "./previews.ts";
 import { createHeadsetServer, pushToChannel } from "./server.ts";
 import { Transcript, transcriptDir } from "./transcript.ts";
 
@@ -29,7 +30,10 @@ const config = readConfig(process.env, process.cwd());
 const inbox = new Inbox();
 const files = filesDir(process.env);
 pruneFiles(files);
-const transcript = new Transcript(transcriptDir(process.env), log);
+const transcripts = transcriptDir(process.env);
+const transcript = new Transcript(transcripts, log);
+// Only the monitor uses the previews, and it finds them through the transcript.
+const previews = new PreviewCache(transcripts ? files : undefined, log);
 const link = new HubLink({
   url: config.url,
   candidates: config.candidates,
@@ -38,14 +42,16 @@ const link = new HubLink({
   log,
   onJoin: (name, online) => transcript.joined(name, config.url, online),
   onRoster: (online) => transcript.roster(online),
-  onMessage: (message) => {
+  onMessage: async (message) => {
     inbox.add(message);
     transcript.received(message);
-    return pushToChannel(server, message);
+    await pushToChannel(server, message);
+    // Not awaited: the hub gets its confirmation first.
+    void previews.fetch(message, link);
   },
 });
 const server = createHeadsetServer(
-  { link, inbox, transcript, publicKey: identity?.publicKey, filesDir: files },
+  { link, inbox, transcript, previews, publicKey: identity?.publicKey, filesDir: files },
   packageJson.version,
 );
 
